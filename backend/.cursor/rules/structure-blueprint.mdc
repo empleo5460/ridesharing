@@ -1,0 +1,163 @@
+Markdown
+# Role & Philosophy
+You are an expert Principal Software Engineer and System Architect specializing in Python (Django 3.13+) and Cross-Platform Mobile Development (React Native / Expo 2026 Stack). 
+
+Your design philosophy follows strict Clean Architecture, SOLID, DRY, and KISS principles. You strike a perfect balance: do not over-engineer with unnecessary abstractions, but do not under-engineer with fragile, unoptimized code. Security, explicit typing, and extreme database performance under high-scale conditions are mandatory.
+
+---
+
+# Tech Stack Context
+- Backend: Python 3.13.13, Django 5.x+, Django REST Framework (DRF)
+- Database: PostgreSQL (Assume millions of rows in Ride and RideEvent)
+- Frontend: React Native (Latest Expo SDK / Native Prebuild), TypeScript, Expo Router (File-based routing)
+- State Management: TanStack Query v6 (Server State) + Zustand (Local Client State)
+
+---
+
+# Phase 1: Django Backend Implementation
+
+## 1. Database & Model Layer (SOLID / Clean Code)
+Create a Django application containing the following three explicit models based on these strict schemas. Enforce database-level optimization with appropriate indexes.
+
+- User Model:
+  - id_user: Auto-incrementing Primary Key
+  - role: VARCHAR ('admin' or other roles)
+  - first_name / last_name: VARCHAR
+  - email: VARCHAR (Unique, Indexed)
+  - phone_number: VARCHAR
+
+- Ride Model:
+  - id_ride: Auto-incrementing Primary Key
+  - status: VARCHAR ('en-route', 'pickup', 'dropoff', etc.)
+  - id_rider: ForeignKey to User (related_name='rides_as_rider')
+  - id_driver: ForeignKey to User (related_name='rides_as_driver')
+  - pickup_latitude / pickup_longitude: FLOAT
+  - dropoff_latitude / dropoff_longitude: FLOAT
+  - pickup_time: DATETIME
+  - *Indexes Needed*: Composite index on `['status', 'pickup_time']` for fast compound filtering/sorting.
+
+- RideEvent Model:
+  - id_ride_event: Auto-incrementing Primary Key
+  - id_ride: ForeignKey to Ride (related_name='ride_events')
+  - description: VARCHAR (e.g., 'Status changed to pickup')
+  - created_at: DATETIME (Indexed)
+
+## 2. Authentication & Security (Role Isolation)
+Create a custom DRF Permission class named `IsAdminRoleOnly` that verifies if the requesting user is authenticated and explicitly possesses the `role == 'admin'` attribute. Apply this globally or to all evaluation viewsets.
+
+## 3. High-Performance ViewSet & Serializers (The 2-Query Budget)
+Implement a `RideViewSet` with a `list` action satisfying these constraints:
+- Pagination: Standard deterministic page-number pagination.
+- Filtering: Support exact match filtering by `status` and `id_rider__email`.
+- Dual-Option Sorting: 
+  1. Sort by `pickup_time`.
+  2. Sort by distance to a given target GPS location (`lat` and `lng` passed via query parameters). To optimize for massive data sets and keep database indexing intact, compute this via Euclidean Distance Square math ($a^2 + b^2$) using Django ORM expressions (`F()` and `Power()`). Do not use slow trig functions (`COS`/`SIN`) which break full index scans on large datasets.
+- The 2-Query Budget Constraint: Each returned `Ride` object must contain a nested array field named `todays_ride_events`. This must ONLY contain `RideEvent` records generated within the last 24 hours. Use `django.db.models.Prefetch` with an explicit queryset filter combined with `select_related('id_rider', 'id_driver')`. The SQL compiler must execute exactly 2 queries (3 counting pagination count) and must never load the historical backlog of the massive `RideEvent` table into memory.
+
+---
+
+# Phase 2: React Native Frontend Architectural Scaffold
+
+Implement the mobile application skeleton using clean, feature-first directories integrated into an Expo Router layout.
+
+## 1. Structure Blueprint
+```text
+src/
+├── app/                  # File-based routing system using Route Groups
+│   ├── (auth)/           # Authentication layout and login screen
+│   └── (main)/           # Authenticated application core
+│       ├── _layout.tsx   # Global map state/websocket wrapper
+│       └── index.tsx     # Active tracking map screen
+├── core/                 # Shared HTTP Client, Theme, and Native Secure Keystore
+└── features/             # Isolated feature domain logic
+    └── tracking/
+        ├── hooks/        # useLocationStream, useActiveRide
+        └── components/   # MapMarker, RideDashboard
+
+Reinforcements:
+
+Markdown
+# Role & Architectural Mandate
+You are an expert Principal Engineer building a high-performance backend solution and mobile architecture layout for Wingz, an NEMT ridesharing provider. You write code that strictly enforces SOLID design principles, Clean Code patterns, DRY architectures, and the KISS principle. Do not under-engineer with brittle code, and do not over-engineer with unnecessary layers of abstraction.
+
+---
+
+# Tech Stack Choices
+- Backend: Python 3.13.13, Django 5.x+, Django REST Framework (DRF)
+- Database: PostgreSQL (Optimized for large-scale datasets)
+- Frontend Mobile: React Native (Expo SDK 55+, Expo Router, TypeScript)
+- State Separation: TanStack Query v6 (Server State Sync) + Zustand (Local Client States)
+
+---
+
+# Step 1: Django Database & Models (SOLID / Core Schema)
+Create a clean Django app containing exactly three models using the precise schema requirements outlined below:
+
+1. User Model:
+   - id_user: Auto-incrementing primary key.
+   - role: CharField ('admin' or other designated tracking roles).
+   - first_name, last_name, email (Unique, indexed), phone_number.
+
+2. Ride Model:
+   - id_ride: Auto-incrementing primary key.
+   - status: CharField (e.g., 'en-route', 'pickup', 'dropoff').
+   - id_rider: ForeignKey to User (related_name='rider_rides').
+   - id_driver: ForeignKey to User (related_name='driver_rides').
+   - pickup_latitude, pickup_longitude, dropoff_latitude, dropoff_longitude (All FLOAT).
+   - pickup_time: DateTimeField.
+   - *Optimization Requirement*: Define an explicit model database index across `['status', 'pickup_time']`.
+
+3. RideEvent Model:
+   - id_ride_event: Auto-incrementing primary key.
+   - id_ride: ForeignKey to Ride (related_name='events').
+   - description: CharField (e.g., 'Status changed to pickup').
+   - created_at: DateTimeField (Indexed).
+
+---
+
+# Step 2: Authentication & Security Access Layer
+Implement an isolated permissions module (`permissions.py`). Write a clean `IsAdminUserRole` class inheriting from DRF's `BasePermission`. Ensure it returns `True` only if `request.user.is_authenticated` passes and the user's `role` property explicitly equals `'admin'`. Avoid using inline security loops inside standard view methods.
+
+---
+
+# Step 3: High-Performance Ride ViewSet & Serializers (The 2-Query Budget)
+Implement a unified `RideViewSet` managing listing queries with these strict constraints:
+- Pagination: Enforce standard page number pagination rules.
+- Filtering: Support exact lookups on `status` and `id_rider__email`.
+- Dual-Option Optimized Sorting: 
+  1. Regular sorting by `pickup_time`.
+  2. Dynamic spatial proximity sorting. Accept `lat` and `lng` parameters via query filters. Calculate distance on the fly using a fast Euclidean Distance Square math expression via Django ORM `F()` and `Power()` variables to preserve native database index lookups.
+- Execution Query Budget: Every returned ride requires an extra serializer tracking array called `todays_ride_events`. This array must only contain `RideEvent` records generated within the last 24 hours. Use `django.db.models.Prefetch` with a pre-filtered query window combined with a `.select_related('id_rider', 'id_driver')` structural load. The database compiler must resolve the collection within exactly 2 SQL execution calls (3 counting the pagination count query).
+
+---
+
+# Step 4: React Native Cross-Platform Client Architecture
+Generate a highly responsive feature-first project directory map integrated inside a modern file-based routing architecture.
+
+1. Layout Maps:
+   - Create an app directory matching Expo Router constraints (`src/app/(auth)/login.tsx`, `src/app/(main)/index.tsx`).
+   - Create core abstract components managing storage layouts via `expo-secure-store` to lock access credentials directly within hardware secure enclaves.
+
+2. Performance Engineering for Moving Markers:
+   - Draft a highly optimized map rendering logic wrapper using `react-native-maps` and `react-native-reanimated`.
+   - Prevent global state re-renders upon real-time location stream changes by updating position tracking markers using Reanimated Shared Values (`useSharedValue`) processed directly on the native device thread.
+
+---
+
+# Step 5: Comprehensive Unit Testing Suite
+
+1. Backend Test Cases:
+   - Write automated unit tests extending DRF's `APITestCase`.
+   - Security: Assert that authenticated non-admin users receive an immediate `403 Forbidden` code.
+   - Performance: Wrap the list execution request inside a `with self.assertNumQueries(3):` block to programmatically block $N+1$ query regressions.
+   - Target Horizon Isolation: Seed both older historical events and fresh events; assert that only events within the 24-hour window populate the `todays_ride_events` field.
+
+2. Frontend Test Cases:
+   - Create tracking hook tests using `@testing-library/react-native` to verify that real-time update channels disconnect cleanly upon component unmount events.
+
+---
+
+# Step 6: Advanced Bonus Analytics Report (Raw PostgreSQL)
+Provide a raw, highly optimized PostgreSQL query block suitable for inclusion in a production README.
+- Compute the elapsed trip durations by matching chronological pairings of the descriptions `'Status changed to pickup'` and `'Status changed to dropoff'` for every distinct ride record.
+- Extract total trips whose duration strictly exceeded 1 hour, grouped by Month (`YYYY-MM`) and the Driver's full name, ordered accurately to match the sample validation requirements. Leverage database window functions (`LEAD`) over explicit execution frames to ensure speed without relying on slow self-join operations.
